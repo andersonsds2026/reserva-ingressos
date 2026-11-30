@@ -1,0 +1,6 @@
+@TicketReservation.Api_HostAddress = http://localhost:5195
+
+GET {{TicketReservation.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
