@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# 1. Bloqueia arquivos sensíveis acidentais no stage
+staged_files=()
+while IFS= read -r -d '' file; do
+  staged_files+=("$file")
+done < <(git diff --cached --name-only --diff-filter=ACMR -z)
+
+if [ ${#staged_files[@]} -eq 0 ]; then
+  exit 0
+fi
+
+for file in "${staged_files[@]}"; do
+  base_name=$(basename "$file")
+  case "$base_name" in
+    .env|.env.local|.env.development|.env.production|secrets.json|*.pem|*.key|*.pfx|*.p12)
+      echo "❌ Commit bloqueado: arquivo potencialmente sensível detectado no stage: $file"
+      echo "   Remova com: git restore --staged \"$file\""
+      exit 1
+      ;;
+  esac
+done
+
+# 2. Bloqueia chaves privadas coladas em linhas adicionadas
+if git diff --cached -U0 -- . ':!.githooks/*' | grep -Eq '^\+.*-----BEGIN ([A-Z0-9]+ )?PRIVATE KEY-----'; then
+  echo "❌ Commit bloqueado: possível chave privada detectada no diff staged."
+  exit 1
+fi
+
+# 3. Verifica formatação C# apenas nos arquivos .cs em stage (rápido via --folder)
+staged_cs_files=()
+for file in "${staged_files[@]}"; do
+  if [[ "$file" == *.cs ]]; then
+    staged_cs_files+=("$file")
+  fi
+done
+
+if [ ${#staged_cs_files[@]} -gt 0 ]; then
+  if ! command -v dotnet >/dev/null 2>&1; then
+    echo "⚠️  SDK do .NET não encontrado no PATH; pulando verificação de formatação."
+    exit 0
+  fi
+
+  echo "🔍 Verificando formatação C# em ${#staged_cs_files[@]} arquivo(s)..."
+  if ! dotnet format whitespace --folder --verify-no-changes --include "${staged_cs_files[@]}"; then
+    echo ""
+    echo "❌ Formatação fora do padrão definido em .editorconfig."
+    echo "   Corrija automaticamente com:"
+    echo "   dotnet format whitespace --folder --include ${staged_cs_files[*]}"
+    exit 1
+  fi
+fi
