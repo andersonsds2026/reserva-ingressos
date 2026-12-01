@@ -67,6 +67,7 @@ reserva-ingressos/
 │   └── TicketReservation.IntegrationTests/# Testes contra PostgreSQL (100 reservas, idempotência)
 ├── Directory.Build.props
 ├── .editorconfig
+├── justfile                               # Agregador de comandos (atalhos de dev, Docker, testes e CI)
 ├── Dockerfile
 ├── docker-compose.yml
 └── TicketReservation.sln
@@ -96,7 +97,27 @@ reserva-ingressos/
 Pré-requisitos:
 - [.NET 10 SDK](https://dotnet.microsoft.com/)
 - [Docker / Docker Compose](https://www.docker.com/) (para o PostgreSQL)
+- [just](https://github.com/casey/just) (opcional — agregador de comandos via `justfile`)
 - [k6](https://k6.io/) (opcional — também pode ser executado via container `grafana/k6`)
+
+### Atalhos com `just` (opcional)
+```bash
+just                  # Lista todos os comandos disponíveis
+just doctor           # Verifica pré-requisitos do ambiente (Docker, .NET SDK, k6)
+just setup            # Ativa .githooks e restaura pacotes NuGet
+just db-up            # Sobe apenas o PostgreSQL e aguarda ficar pronto
+just api              # Garante o PostgreSQL pronto e inicia a API local (:5195)
+just up               # Sobe stack completa containerizada (PostgreSQL + API em :8080)
+just test-unit        # Executa apenas testes unitários (sem container)
+just test-integration # Garante PostgreSQL pronto e executa testes de integração/concorrência
+just test-all         # Executa unitários + integração
+just ci               # Espelho local do CI (format + build Release + todos os testes)
+just down             # Para e remove os containers (preserva o volume do banco)
+just clean-containers # Derruba containers e remove volumes (reset completo do banco)
+```
+> **Dica:** se a porta `5432` já estiver em uso na máquina, basta definir `POSTGRES_PORT=5433` (ex.: `POSTGRES_PORT=5433 just test-integration`).
+
+### Comandos nativos (`dotnet` / `docker compose`)
 
 ```bash
 # 1. Ativar hooks de Git (formatação, detecção de segredos e Conventional Commits)
