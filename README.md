@@ -103,6 +103,7 @@ Pré-requisitos:
 ### Atalhos com `just` (opcional)
 ```bash
 just                  # Lista todos os comandos disponíveis
+just doctor           # Verifica pré-requisitos do ambiente (Docker, .NET SDK, k6)
 just setup            # Ativa .githooks e restaura pacotes NuGet
 just db-up            # Sobe apenas o PostgreSQL e aguarda ficar pronto
 just api              # Garante o PostgreSQL pronto e inicia a API local (:5195)

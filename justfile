@@ -23,8 +23,108 @@ default:
     @just --list
 
 # ==============================================================================
-# Setup, Formatação e Build
+# Diagnóstico, Setup, Formatação e Build
 # ==============================================================================
+
+# Verifica se as ferramentas necessárias estão instaladas e prontas (Linux/macOS)
+[unix]
+doctor:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    missing=0
+
+    echo "Verificando pré-requisitos do ambiente..."
+
+    if command -v docker >/dev/null 2>&1; then
+      echo "  [OK]    docker ($(docker --version))"
+      if docker compose version >/dev/null 2>&1; then
+        echo "  [OK]    docker compose ($(docker compose version --short))"
+      else
+        echo "  [ERRO]  docker compose não encontrado — instale o plugin Docker Compose"
+        missing=1
+      fi
+      if docker info >/dev/null 2>&1; then
+        echo "  [OK]    Docker daemon em execução"
+      else
+        echo "  [ERRO]  Docker daemon não está respondendo — inicie o serviço Docker"
+        missing=1
+      fi
+    else
+      echo "  [ERRO]  docker não encontrado — https://docs.docker.com/get-docker/"
+      missing=1
+    fi
+
+    if command -v dotnet >/dev/null 2>&1; then
+      echo "  [OK]    dotnet SDK ($(dotnet --version))"
+    else
+      echo "  [AVISO] dotnet SDK não encontrado (necessário para dev/testes locais; dispensável para 'just up') — https://dotnet.microsoft.com/"
+    fi
+
+    if command -v k6 >/dev/null 2>&1; then
+      echo "  [OK]    k6 ($(k6 version | head -n 1))"
+    else
+      echo "  [INFO]  k6 não encontrado (opcional — veja perf/README.md para executar via grafana/k6 no Docker)"
+    fi
+
+    if [ "$missing" -ne 0 ]; then
+      echo ""
+      echo "Corrija os itens marcados com [ERRO] antes de subir os containers."
+      exit 1
+    fi
+
+    echo ""
+    echo "Ambiente pronto!"
+
+# Verifica se as ferramentas necessárias estão instaladas e prontas (Windows)
+[windows]
+doctor:
+    #!powershell.exe
+    $ErrorActionPreference = "Stop"
+    $missing = 0
+
+    Write-Host "Verificando pré-requisitos do ambiente..."
+
+    if (Get-Command docker -ErrorAction SilentlyContinue) {
+      Write-Host "  [OK]    docker ($(docker --version))"
+      docker compose version *> $null
+      if ($LASTEXITCODE -eq 0) {
+        Write-Host "  [OK]    docker compose ($(docker compose version --short))"
+      } else {
+        Write-Host "  [ERRO]  docker compose não encontrado — instale o Docker Desktop"
+        $missing = 1
+      }
+      docker info *> $null
+      if ($LASTEXITCODE -eq 0) {
+        Write-Host "  [OK]    Docker daemon em execução"
+      } else {
+        Write-Host "  [ERRO]  Docker daemon não está respondendo — inicie o Docker Desktop"
+        $missing = 1
+      }
+    } else {
+      Write-Host "  [ERRO]  docker não encontrado — https://docs.docker.com/get-docker/"
+      $missing = 1
+    }
+
+    if (Get-Command dotnet -ErrorAction SilentlyContinue) {
+      Write-Host "  [OK]    dotnet SDK ($(dotnet --version))"
+    } else {
+      Write-Host "  [AVISO] dotnet SDK não encontrado (necessário para dev/testes locais; dispensável para 'just up') — https://dotnet.microsoft.com/"
+    }
+
+    if (Get-Command k6 -ErrorAction SilentlyContinue) {
+      Write-Host "  [OK]    k6 ($(k6 version | Select-Object -First 1))"
+    } else {
+      Write-Host "  [INFO]  k6 não encontrado (opcional — veja perf/README.md para executar via grafana/k6 no Docker)"
+    }
+
+    if ($missing -ne 0) {
+      Write-Host ""
+      Write-Host "Corrija os itens marcados com [ERRO] antes de subir os containers."
+      exit 1
+    }
+
+    Write-Host ""
+    Write-Host "Ambiente pronto!"
 
 # Configura hooks do Git e restaura pacotes NuGet
 setup:
