@@ -1,0 +1,11 @@
+<Project>
+  <PropertyGroup>
+    <!-- Análise estática nativa do .NET (Roslyn Analyzers) -->
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+
+    <!-- Tratar warnings como erro no CI e em builds Release -->
+    <TreatWarningsAsErrors Condition="'$(CI)' == 'true' or '$(Configuration)' == 'Release'">true</TreatWarningsAsErrors>
+  </PropertyGroup>
+</Project>

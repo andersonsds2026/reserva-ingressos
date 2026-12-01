@@ -1,6 +1,40 @@
-@TicketReservation.Api_HostAddress = http://localhost:5195
+@baseUrl = http://localhost:5050
 
-GET {{TicketReservation.Api_HostAddress}}/weatherforecast/
-Accept: application/json
+### Health check
+GET {{baseUrl}}/health
 
-###
+### 1. Criar evento com assentos
+POST {{baseUrl}}/api/events
+Content-Type: application/json
+
+{
+  "name": "Festival de Rock 2026",
+  "date": "2027-06-15T22:00:00Z",
+  "seatCodes": ["A1", "A2", "A3"]
+}
+
+### 2. Listar eventos
+GET {{baseUrl}}/api/events
+
+### 3. Consultar evento por ID
+GET {{baseUrl}}/api/events/{{eventId}}
+
+### 4. Reservar assento por 5 minutos
+POST {{baseUrl}}/api/reservations
+Content-Type: application/json
+
+{
+  "eventId": "{{eventId}}",
+  "seatId": "{{seatId}}",
+  "customerEmail": "cliente@exemplo.com"
+}
+
+### 5. Consultar reserva
+GET {{baseUrl}}/api/reservations/{{reservationId}}
+
+### 6. Confirmar reserva com idempotência
+POST {{baseUrl}}/api/reservations/{{reservationId}}/confirm
+Idempotency-Key: confirm-key-001
+
+### 7. Cancelar reserva pendente
+POST {{baseUrl}}/api/reservations/{{reservationId}}/cancel
