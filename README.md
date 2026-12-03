@@ -20,7 +20,7 @@ O **TicketReservation** resolve esses três problemas com:
 
 ## Stack Tecnológica
 
-- **Linguagem & Runtime:** C# / .NET 10 (`ASP.NET Core Minimal APIs` + `OpenAPI` + `ProblemDetails`)
+- **Linguagem & Runtime:** C# / .NET 10 (`ASP.NET Core Minimal APIs` + `OpenAPI` + `Swagger UI` + `ProblemDetails`)
 - **Banco de Dados & ORM:** PostgreSQL 17 + Entity Framework Core (`Npgsql`)
 - **Qualidade de Código:** `.editorconfig`, Roslyn Analyzers (`Directory.Build.props`) e Git hooks leves (`.githooks/`)
 - **Testes Automatizados:** xUnit (testes unitários de domínio/aplicação e testes de integração/concorrência contra PostgreSQL)
@@ -116,6 +116,11 @@ just down             # Para e remove os containers (preserva o volume do banco)
 just clean-containers # Derruba containers e remove volumes (reset completo do banco)
 ```
 > **Dica:** se a porta `5432` já estiver em uso na máquina, basta definir `POSTGRES_PORT=5433` (ex.: `POSTGRES_PORT=5433 just test-integration`).
+
+### Documentação Interativa (Swagger UI / OpenAPI)
+Em ambiente `Development` (padrão no `just up` e `just api`), a documentação fica disponível em:
+- **Swagger UI:** `http://localhost:8080/swagger` (via `just up`) ou `http://localhost:5195/swagger` (via `just api`)
+- **Especificação OpenAPI (JSON):** `/openapi/v1.json`
 
 ### Comandos nativos (`dotnet` / `docker compose`)
 

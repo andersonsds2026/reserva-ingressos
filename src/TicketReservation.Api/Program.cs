@@ -9,7 +9,17 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
-builder.Services.AddOpenApi();
+builder.Services.AddOpenApi(options =>
+{
+    options.AddDocumentTransformer((document, _, _) =>
+    {
+        document.Info.Title = "TicketReservation API";
+        document.Info.Version = "v1";
+        document.Info.Description =
+            "API REST para reserva temporária de assentos com exclusividade transacional no PostgreSQL, expiração em 5 minutos e confirmação idempotente.";
+        return Task.CompletedTask;
+    });
+});
 
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
@@ -29,9 +39,18 @@ app.UseExceptionHandler();
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
+    app.UseSwaggerUI(options =>
+    {
+        options.SwaggerEndpoint("/openapi/v1.json", "TicketReservation API v1");
+        options.RoutePrefix = "swagger";
+        options.DocumentTitle = "TicketReservation API — Swagger";
+    });
 }
 
 app.MapGet("/health", () => Results.Ok(new { status = "healthy" }))
+    .WithName("HealthCheck")
+    .WithSummary("Verifica a saúde da API")
+    .WithDescription("Retorna status 200 OK quando a API está operacional.")
     .WithTags("Health");
 
 app.MapEventEndpoints();
