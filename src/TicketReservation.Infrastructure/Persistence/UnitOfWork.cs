@@ -21,6 +21,10 @@ internal sealed class UnitOfWork : IUnitOfWork
         {
             return await _dbContext.SaveChangesAsync(cancellationToken);
         }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new InvalidReservationStateException("A reserva foi alterada concorrentemente por outra operação.");
+        }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException pgEx && pgEx.SqlState == PostgresErrorCodes.UniqueViolation)
         {
             if (string.Equals(pgEx.ConstraintName, "ux_reservations_active_seat", StringComparison.Ordinal))
