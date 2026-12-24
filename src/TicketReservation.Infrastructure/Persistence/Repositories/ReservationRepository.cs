@@ -43,9 +43,13 @@ internal sealed class ReservationRepository : IReservationRepository
 
     public async Task<Reservation?> GetActiveBySeatIdAsync(Guid seatId, CancellationToken cancellationToken = default)
         => await _dbContext.Reservations
-            .FirstOrDefaultAsync(
-                r => r.SeatId == seatId && (r.Status == ReservationStatus.Pending || r.Status == ReservationStatus.Confirmed),
-                cancellationToken);
+            .FromSqlInterpolated($"""
+                SELECT * FROM reservations
+                WHERE seat_id = {seatId}
+                  AND status IN ('Pending', 'Confirmed')
+                FOR UPDATE
+                """)
+            .SingleOrDefaultAsync(cancellationToken);
 
     public async Task<IReadOnlyList<Reservation>> GetActiveByEventIdAsync(Guid eventId, CancellationToken cancellationToken = default)
         => await _dbContext.Reservations

@@ -205,6 +205,121 @@ public sealed class ReservationConcurrencyTests : IClassFixture<ReservationApiFa
         Assert.Equal(HttpStatusCode.Created, secondResponse.StatusCode);
     }
 
+    [Fact]
+    public async Task CreateReservation_ConcurrentWithConfirmAtExpirationBoundary_DoesNotOverwriteConfirmedReservation()
+    {
+        await _factory.ResetDatabaseAsync();
+        using var client = _factory.CreateClient();
+
+        var createdEvent = await CreateEventAsync(client, "Evento Corrida Fronteira", ["D1"]);
+        var seatId = createdEvent.Seats.Single().Id;
+
+        using var firstResponse = await client.PostAsJsonAsync(
+            "/api/reservations",
+            new CreateReservationRequest(createdEvent.Id, seatId, "primeiro@exemplo.com"));
+        Assert.Equal(HttpStatusCode.Created, firstResponse.StatusCode);
+        var firstReservation = await firstResponse.Content.ReadFromJsonAsync<ReservationResponse>();
+        Assert.NotNull(firstReservation);
+
+        // Simula uma confirmação iniciada aos 4min59s que já travou a reserva e atualizou para Confirmed, ainda sem commit
+        var confirmedAt = _factory.Clock.UtcNow.AddMinutes(4).AddSeconds(59);
+        await using var confirmConnection = new NpgsqlConnection(_factory.ConnectionString);
+        await confirmConnection.OpenAsync();
+        await using var confirmTransaction = await confirmConnection.BeginTransactionAsync();
+
+        await using (var lockCommand = new NpgsqlCommand(
+            "SELECT id FROM reservations WHERE id = @reservationId FOR UPDATE;",
+            confirmConnection,
+            confirmTransaction))
+        {
+            lockCommand.Parameters.AddWithValue("reservationId", firstReservation.Id);
+            await lockCommand.ExecuteScalarAsync();
+        }
+
+        await using (var confirmCommand = new NpgsqlCommand(
+            """
+            UPDATE reservations
+            SET status = 'Confirmed', confirmed_at = @confirmedAt
+            WHERE id = @reservationId;
+            """,
+            confirmConnection,
+            confirmTransaction))
+        {
+            confirmCommand.Parameters.AddWithValue("reservationId", firstReservation.Id);
+            confirmCommand.Parameters.AddWithValue("confirmedAt", confirmedAt);
+            var updatedRows = await confirmCommand.ExecuteNonQueryAsync();
+            Assert.Equal(1, updatedRows);
+        }
+
+        // Avança o relógio para exatos 5min00s antes de iniciar a tentativa concorrente de nova reserva
+        _factory.Clock.Advance(TimeSpan.FromMinutes(5));
+
+        var secondReservationTask = client.PostAsJsonAsync(
+            "/api/reservations",
+            new CreateReservationRequest(createdEvent.Id, seatId, "segundo@exemplo.com"));
+
+        // Aguarda deterministicamente a transação da nova reserva ficar bloqueada aguardando o lock da linha da reserva
+        await WaitForLockWaiterAsync(secondReservationTask);
+
+        await confirmTransaction.CommitAsync();
+
+        using var secondResponse = await secondReservationTask;
+        Assert.Equal(HttpStatusCode.Conflict, secondResponse.StatusCode);
+
+        // Auditoria direta no PostgreSQL: reserva original permanece Confirmed e não houve segunda reserva
+        await using var auditConnection = new NpgsqlConnection(_factory.ConnectionString);
+        await auditConnection.OpenAsync();
+
+        await using var statusCommand = new NpgsqlCommand(
+            "SELECT status FROM reservations WHERE id = @reservationId;",
+            auditConnection);
+        statusCommand.Parameters.AddWithValue("reservationId", firstReservation.Id);
+        var persistedStatus = Convert.ToString(await statusCommand.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Equal("Confirmed", persistedStatus);
+
+        await using var countCommand = new NpgsqlCommand(
+            "SELECT COUNT(*) FROM reservations WHERE seat_id = @seatId;",
+            auditConnection);
+        countCommand.Parameters.AddWithValue("seatId", seatId);
+        var totalReservations = Convert.ToInt64(await countCommand.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Equal(1L, totalReservations);
+    }
+
+    private async Task WaitForLockWaiterAsync(Task concurrentTask)
+    {
+        await using var connection = new NpgsqlConnection(_factory.ConnectionString);
+        await connection.OpenAsync();
+
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        while (stopwatch.Elapsed < TimeSpan.FromSeconds(5))
+        {
+            if (concurrentTask.IsCompleted)
+            {
+                Assert.Fail("A requisição concorrente terminou antes de aguardar o lock da linha da reserva.");
+            }
+
+            await using var command = new NpgsqlCommand(
+                """
+                SELECT COUNT(*)
+                FROM pg_stat_activity
+                WHERE datname = current_database()
+                  AND wait_event_type = 'Lock'
+                  AND state = 'active';
+                """,
+                connection);
+
+            var waitingCount = Convert.ToInt64(await command.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture);
+            if (waitingCount > 0)
+            {
+                return;
+            }
+
+            await Task.Delay(25);
+        }
+
+        Assert.Fail("A requisição concorrente de criação de reserva não entrou em espera de lock no tempo esperado.");
+    }
+
     private async Task<EventResponse> CreateEventAsync(HttpClient client, string name, IReadOnlyList<string> seatCodes)
     {
         var response = await client.PostAsJsonAsync(
